@@ -7,8 +7,13 @@ use std::{collections::HashMap, sync::Arc};
 
 use twilight_gateway::{Intents, Shard, ShardId};
 use twilight_http::Client;
-use twilight_model::id::{Id, marker::ApplicationMarker};
+use twilight_model::{
+    id::{Id, marker::ApplicationMarker},
+    oauth::ApplicationIntegrationType,
+};
 use twilight_standby::Standby;
+
+use crate::commands::CommandBuildType;
 
 #[allow(dead_code)]
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -34,29 +39,51 @@ async fn main() -> Result<()> {
     let standby = Arc::new(Standby::new());
 
     // Get commands
-    let mut built_commands = vec![];
-    let mut all_commands = HashMap::new();
-    for (_, command) in commands::ALL.iter() {
+    let mut built_global_commands = vec![];
+    let mut all_global_commands = HashMap::new();
+    for (_, command) in commands::GLOBALLY_REGISTERED.iter() {
         if let Some(chat_input) = &command.chat_input {
-            all_commands.insert(
+            all_global_commands.insert(
                 format!("chatinput-{}", chat_input.name),
                 command.internal_command_id.to_string(),
             );
-            built_commands.push(chat_input.build());
+            built_global_commands.push(chat_input.build(None));
         }
         if let Some(user) = &command.user {
-            all_commands.insert(
+            all_global_commands.insert(
                 format!("user-{}", user.name),
                 command.internal_command_id.to_string(),
             );
-            built_commands.push(user.build());
+            built_global_commands.push(user.build(None));
         }
         if let Some(message) = &command.message {
-            all_commands.insert(
+            all_global_commands.insert(
                 format!("message-{}", message.name),
                 command.internal_command_id.to_string(),
             );
-            built_commands.push(message.build());
+            built_global_commands.push(message.build(None));
+        }
+    }
+
+    let mut all_guild_commands = HashMap::new();
+    for (_, command) in commands::GUILD_REGISTERED.iter() {
+        if let Some(chat_input) = &command.chat_input {
+            all_guild_commands.insert(
+                format!("chatinput-{}", chat_input.name),
+                command.internal_command_id.to_string(),
+            );
+        }
+        if let Some(user) = &command.user {
+            all_guild_commands.insert(
+                format!("user-{}", user.name),
+                command.internal_command_id.to_string(),
+            );
+        }
+        if let Some(message) = &command.message {
+            all_guild_commands.insert(
+                format!("message-{}", message.name),
+                command.internal_command_id.to_string(),
+            );
         }
     }
 
@@ -65,14 +92,18 @@ async fn main() -> Result<()> {
         application_id: application_id,
         http: http,
         standby: standby,
-        commands: Arc::new(all_commands),
+        commands: Arc::new(all_global_commands),
     };
 
-    state
-        .http
-        .interaction(*state.application_id)
-        .set_global_commands(&built_commands)
-        .await?;
+    // At some point build a better command manager for global commands
+    if env.sync_global_commands {
+        println!("syncing global commands");
+        state
+            .http
+            .interaction(*state.application_id)
+            .set_global_commands(&built_global_commands)
+            .await?;
+    }
 
     shard::run(shard, state).await?;
     Ok(())

@@ -5,15 +5,13 @@ use twilight_model::{
 use crate::commands::{ChatInputCommand, CommandItem, LazyCommandItem};
 use std::sync::LazyLock;
 
-pub static COMMAND: LazyCommandItem = LazyLock::new(|| CommandItem {
+pub static GLOBAL_COMMAND: LazyCommandItem = LazyLock::new(|| CommandItem {
     internal_command_id: "ping",
+    features: &["GUILD"],
     chat_input: Some(ChatInputCommand {
         name: "ping",
         description: "ping",
-        integration_types: &[
-            ApplicationIntegrationType::GuildInstall,
-            ApplicationIntegrationType::UserInstall,
-        ],
+        integration_types: &[ApplicationIntegrationType::GuildInstall],
         contexts: &[InteractionContextType::Guild, InteractionContextType::BotDm],
         execute: |context| {
             Box::pin(async move {
