@@ -1,26 +1,24 @@
 mod commands;
+mod data;
 mod environment;
 mod events;
 mod shard;
 
 use std::{collections::HashMap, sync::Arc};
 
+use sqlx::{Pool, Postgres, migrate::Migrator, postgres::PgPool};
 use tracing_subscriber::EnvFilter;
 use twilight_gateway::{Intents, Shard, ShardId};
 use twilight_http::Client;
-use twilight_model::{
-    id::{Id, marker::ApplicationMarker},
-    oauth::ApplicationIntegrationType,
-};
+use twilight_model::id::{Id, marker::ApplicationMarker};
 use twilight_standby::Standby;
-
-use crate::commands::CommandBuildType;
 
 #[allow(dead_code)]
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Clone)]
 pub struct BotState {
+    pub pool: Arc<Pool<Postgres>>,
     pub application_id: Arc<Id<ApplicationMarker>>,
     pub http: Arc<Client>,
     pub standby: Arc<Standby>,
@@ -39,6 +37,12 @@ async fn main() -> Result<()> {
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .init();
+
+    // Connect to Database
+    let migrator: Migrator = sqlx::migrate!("./src/migrations");
+    let pool = PgPool::connect(&env.database_url).await?;
+    migrator.run(&pool).await?;
+    let pool = Arc::new(pool);
 
     let intents = Intents::GUILD_MESSAGES | Intents::DIRECT_MESSAGES | Intents::MESSAGE_CONTENT;
     let shard = Shard::new(ShardId::ONE, env.discord_bot_token.clone(), intents);
@@ -96,6 +100,7 @@ async fn main() -> Result<()> {
 
     let application_id = Arc::new(http.current_user_application().await?.model().await?.id);
     let state = BotState {
+        pool: pool,
         application_id: application_id,
         http: http,
         standby: standby,

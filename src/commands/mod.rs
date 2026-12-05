@@ -1,11 +1,16 @@
 mod commands;
 mod ping;
+mod settings;
 
 use std::{collections::HashMap, sync::LazyLock};
+use twilight_http::Response;
 use twilight_model::{
     application::{
         command::{Command, CommandOption, CommandType},
-        interaction::{InteractionContextType, InteractionData, InteractionType},
+        interaction::{
+            InteractionContextType, InteractionData, InteractionType,
+            callback::InteractionCallbackResponse,
+        },
     },
     gateway::payload::incoming::InteractionCreate,
     guild::Permissions,
@@ -32,6 +37,10 @@ pub static GLOBALLY_REGISTERED: LazyCommandItems = LazyLock::new(|| {
         (
             commands::GLOBAL_COMMAND.internal_command_id,
             &*commands::GLOBAL_COMMAND,
+        ),
+        (
+            settings::GLOBAL_COMMAND.internal_command_id,
+            &*settings::GLOBAL_COMMAND,
         ),
     ])
 });
@@ -272,13 +281,19 @@ pub struct ApplicationCommandContext {
 }
 
 impl ApplicationCommandContext {
-    pub async fn respond(&self, response: &InteractionResponse) -> Result<()> {
-        self.state
+    pub async fn respond(
+        &self,
+        response: &InteractionResponse,
+    ) -> Result<Response<InteractionCallbackResponse>> {
+        let response = self
+            .state
             .http
             .interaction(*self.state.application_id)
             .create_response(self.interaction.id, &self.interaction.token, response)
+            .with_response()
             .await?;
-        Ok(())
+
+        Ok(response)
     }
 
     pub async fn respond_with_text(&self, text: impl Into<String>) -> Result<()> {

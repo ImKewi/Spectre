@@ -14,7 +14,7 @@ pub static GLOBAL_COMMAND: LazyCommandItem = LazyLock::new(|| CommandItem {
         description: "Handle the bot commands",
         default_member_permissions: Permissions::ADMINISTRATOR,
         integration_types: &[ApplicationIntegrationType::GuildInstall],
-        contexts: &[InteractionContextType::Guild, InteractionContextType::BotDm],
+        contexts: &[InteractionContextType::Guild],
         execute: |context| {
             Box::pin(async move {
                 context

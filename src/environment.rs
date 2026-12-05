@@ -5,6 +5,7 @@ use std::env;
 pub struct Environment {
     pub discord_bot_token: String,
     pub sync_global_commands: bool,
+    pub database_url: String,
 }
 
 impl Environment {
@@ -16,6 +17,8 @@ impl Environment {
             sync_global_commands: env::var("SYNC_GLOBAL_COMMANDS")
                 .map(|value| value.parse::<bool>().unwrap_or(false))
                 .unwrap_or(false),
+            database_url: env::var("DATABASE_URL")
+                .map_err(|_| "Missing DATABASE_URL in env values")?,
         })
     }
 }

@@ -1,0 +1,15 @@
+// Project-local debug tasks
+//
+// For more documentation on how to configure debug tasks,
+// see: https://zed.dev/docs/debugger
+[
+    {
+        "label": "Debug Rust",
+        "adapter": "CodeLLDB",
+        "build": {
+            "command": "cargo",
+            "args": ["build"]
+        },
+        "sourceLanguages": ["rust"]
+    }
+]
