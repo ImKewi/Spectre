@@ -1,4 +1,6 @@
+// I genually apologize to whoever reads this file, it is pure hell. -kewi
 use futures_util::stream::StreamExt;
+use serde::de::DeserializeOwned;
 use twilight_model::{
     application::interaction::{Interaction, InteractionContextType},
     channel::message::{Component, MessageFlags, component::ButtonStyle},
@@ -53,10 +55,57 @@ struct SettingsCategory {
 
 struct Setting {
     key: &'static str,
-    formatter: fn(serde_json::Value) -> String,
+    formatter: &'static Formatter,
     name: &'static str,
     description: &'static str,
     feature: Option<&'static str>,
+}
+
+impl Setting {
+    fn get_value<T: DeserializeOwned>(value: serde_json::Value) -> Option<T> {
+        serde_json::from_value(value).ok()
+    }
+
+    fn format_id<T: std::fmt::Display>(id: T, start: &str, end: &str) -> String {
+        format!("{}{}{}", start, id, end)
+    }
+
+    fn format_ids<T: IntoIterator<Item = impl std::fmt::Display>>(
+        ids: T,
+        start: &str,
+        end: &str,
+    ) -> String {
+        let mut result = String::new();
+        for id in ids {
+            if !result.is_empty() {
+                result.push_str(", ");
+            }
+            result.push_str(&Setting::format_id(id, start, end));
+        }
+        if result.is_empty() {
+            "None".to_string()
+        } else {
+            result
+        }
+    }
+
+    fn format(&self, value: serde_json::Value) -> String {
+        match self.formatter {
+            Formatter::USERS => match Setting::get_value::<Vec<i64>>(value) {
+                Some(ids) => Setting::format_ids(ids, "<@", ">"),
+                None => "None".to_string(),
+            },
+            Formatter::ROLES => match Setting::get_value::<Vec<i64>>(value) {
+                Some(ids) => Setting::format_ids(ids, "<@&", ">"),
+                None => "None".to_string(),
+            },
+        }
+    }
+}
+
+enum Formatter {
+    USERS,
+    ROLES,
 }
 
 static SETTINGS: &[SettingsCategory] = &[SettingsCategory {
@@ -66,52 +115,14 @@ static SETTINGS: &[SettingsCategory] = &[SettingsCategory {
     settings: &[
         Setting {
             key: "manager_users",
-            formatter: |value| {
-                let value: Option<Vec<i64>> = serde_json::from_value(value).ok();
-                match value {
-                    Some(ids) => {
-                        let mut result = String::new();
-                        for id in ids {
-                            if !result.is_empty() {
-                                result.push_str(", ");
-                            }
-                            result.push_str(&format!("<@{}>", id));
-                        }
-                        if result.is_empty() {
-                            "None".to_string()
-                        } else {
-                            result
-                        }
-                    }
-                    None => "None".to_string(),
-                }
-            },
+            formatter: &Formatter::USERS,
             name: "Managers",
             description: "Users that can manage settings",
             feature: None,
         },
         Setting {
             key: "manager_roles",
-            formatter: |value| {
-                let value: Option<Vec<i64>> = serde_json::from_value(value).ok();
-                match value {
-                    Some(ids) => {
-                        let mut result = String::new();
-                        for id in ids {
-                            if !result.is_empty() {
-                                result.push_str(", ");
-                            }
-                            result.push_str(&format!("<@&{}>", id));
-                        }
-                        if result.is_empty() {
-                            "None".to_string()
-                        } else {
-                            result
-                        }
-                    }
-                    None => "None".to_string(),
-                }
-            },
+            formatter: &Formatter::ROLES,
             name: "Managers",
             description: "Roles that can manage settings",
             feature: None,
@@ -240,7 +251,7 @@ async fn build_response(
         let settings = GuildSettings::fetch(&ctx.state.pool, guild_id.get() as i64).await?;
         let value = settings.get(setting.key);
         let value = match value {
-            Some(value) => (setting.formatter)(value),
+            Some(value) => setting.format(value),
             None => String::from("None"),
         };
         let setting_header = format!("**{}**\n{}\n> {}", setting.name, setting.description, value);
